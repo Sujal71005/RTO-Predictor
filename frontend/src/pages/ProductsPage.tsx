@@ -11,6 +11,7 @@ import {
 import { getChartColors } from "../components/ChartTheme";
 import { formatINR } from "../components/RiskBadge";
 import { ChartSkeleton, TableSkeleton } from "../components/Skeleton";
+import { ExpandableSearch } from "../components/ui/ExpandableSearch";
 import { useTheme } from "../hooks/useTheme";
 import { apiClient } from "../services/api";
 
@@ -18,6 +19,7 @@ export const ProductsPage: React.FC = () => {
   const { isDark } = useTheme();
   const chart = getChartColors(isDark);
   const [categories, setCategories] = useState<any[]>([]);
+  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -27,15 +29,31 @@ export const ProductsPage: React.FC = () => {
       .finally(() => setLoading(false));
   }, []);
 
+  const filteredCategories = search.trim()
+    ? categories.filter((c) =>
+        String(c.product_category || "")
+          .toLowerCase()
+          .includes(search.trim().toLowerCase())
+      )
+    : categories;
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-          Product Category Analytics
-        </h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
-          Historical order volume, COD share, and confirmed RTO rate by product category
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+            Product Category Analytics
+          </h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
+            Historical order volume, COD share, and confirmed RTO rate by product category
+          </p>
+        </div>
+        <ExpandableSearch
+          value={search}
+          onChange={setSearch}
+          placeholder="Search product category..."
+          ariaLabel="Search product categories"
+        />
       </div>
 
       {loading ? (
@@ -49,15 +67,15 @@ export const ProductsPage: React.FC = () => {
             <h2 className="text-sm font-semibold text-slate-900 dark:text-white mb-4">
               Historical RTO Rate (%) by Category
             </h2>
-            {categories.length === 0 ? (
+            {filteredCategories.length === 0 ? (
               <div className="h-64 flex items-center justify-center text-sm text-slate-500 dark:text-slate-400">
-                No category data yet.
+                {categories.length === 0 ? "No category data yet." : "No categories match your search."}
               </div>
             ) : (
               <div className="h-72">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
-                    data={categories}
+                    data={filteredCategories}
                     margin={{ top: 8, right: 12, left: -12, bottom: 0 }}
                   >
                     <CartesianGrid
@@ -116,7 +134,7 @@ export const ProductsPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                  {categories.map((c) => (
+                  {filteredCategories.map((c) => (
                     <tr
                       key={c.product_category}
                       className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
@@ -150,13 +168,13 @@ export const ProductsPage: React.FC = () => {
                       </td>
                     </tr>
                   ))}
-                  {categories.length === 0 && (
+                  {filteredCategories.length === 0 && (
                     <tr>
                       <td
                         colSpan={7}
                         className="px-6 py-10 text-center text-sm text-slate-500 dark:text-slate-400"
                       >
-                        No category data yet.
+                        {categories.length === 0 ? "No category data yet." : "No categories match your search."}
                       </td>
                     </tr>
                   )}

@@ -13,6 +13,7 @@ import { getChartColors } from "../components/ChartTheme";
 import { formatINR } from "../components/RiskBadge";
 import { ChartSkeleton, Skeleton, TableSkeleton } from "../components/Skeleton";
 import { PaymentBadge } from "../components/StatusBadge";
+import { SlidingSegmentedControl } from "../components/ui/SlidingSegmentedControl";
 import { useTheme } from "../hooks/useTheme";
 import { apiClient } from "../services/api";
 
@@ -64,14 +65,16 @@ export const AnalyticsPage: React.FC = () => {
             Delivered vs RTO comparison, payment methods, order value bands, and before/after analysis
           </p>
         </div>
-        <select
+        <SlidingSegmentedControl
+          size="sm"
+          ariaLabel="Analytics granularity"
           value={granularity}
-          onChange={(e) => setGranularity(e.target.value as "week" | "month")}
-          className="ui-input px-3 py-2 text-sm"
-        >
-          <option value="week">Weekly</option>
-          <option value="month">Monthly</option>
-        </select>
+          onChange={setGranularity}
+          options={[
+            { value: "week", label: "Weekly" },
+            { value: "month", label: "Monthly" },
+          ]}
+        />
       </div>
 
       {/* Main Volume Chart */}

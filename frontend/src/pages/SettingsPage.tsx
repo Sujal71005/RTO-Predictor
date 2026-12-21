@@ -2,7 +2,6 @@ import React, { useEffect, useState } from "react";
 import {
   Activity,
   Cpu,
-  Database,
   Loader2,
   Plug,
   Save,
@@ -11,6 +10,8 @@ import {
 import { Skeleton, TableSkeleton } from "../components/Skeleton";
 import { StatusBadge, humanizeLabel } from "../components/StatusBadge";
 import { useToast } from "../components/Toast";
+import { MagneticButton } from "../components/ui/MagneticButton";
+import { SquashToggle } from "../components/ui/SquashToggle";
 import { apiClient, extractApiError } from "../services/api";
 import type { ModelRegistryItem, SellerSettings } from "../types/api";
 
@@ -22,7 +23,6 @@ export const SettingsPage: React.FC = () => {
   const [integrationStatus, setIntegrationStatus] = useState<any>(null);
   const [saving, setSaving] = useState(false);
   const [training, setTraining] = useState(false);
-  const [seeding, setSeeding] = useState(false);
   const [applyingThresholds, setApplyingThresholds] = useState(false);
   const [simulatingPlatform, setSimulatingPlatform] = useState<string | null>(null);
   const [simResult, setSimResult] = useState<any>(null);
@@ -84,21 +84,6 @@ export const SettingsPage: React.FC = () => {
       toast.error(extractApiError(err, "Training failed."));
     } finally {
       setTraining(false);
-    }
-  };
-
-  const handleSeedDemo = async () => {
-    setSeeding(true);
-    try {
-      const res = await apiClient.post("/demo/seed");
-      toast.success(
-        `Loaded ${res.data.rows_imported} sample orders, trained ${res.data.selected_algorithm} (${res.data.model_version}), and scored ${res.data.pending_orders_scored} pending orders.`
-      );
-      await loadAll();
-    } catch (err: any) {
-      toast.error(extractApiError(err, "Failed to load sample dataset."));
-    } finally {
-      setSeeding(false);
     }
   };
 
@@ -193,18 +178,20 @@ export const SettingsPage: React.FC = () => {
             Configure risk thresholds, cost assumptions, retrain calibrated models, and test store integrations
           </p>
         </div>
-        <button
-          onClick={handleRetrain}
-          disabled={training}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium shadow-sm shadow-indigo-600/20 disabled:opacity-50 transition-colors"
-        >
-          {training ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : (
-            <Sparkles className="w-4 h-4" />
-          )}
-          {training ? "Training & Calibrating..." : "Train / Retrain Model"}
-        </button>
+        <MagneticButton disabled={training}>
+          <button
+            onClick={handleRetrain}
+            disabled={training}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium shadow-sm shadow-indigo-600/20 disabled:opacity-50 transition-colors"
+          >
+            {training ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Sparkles className="w-4 h-4" />
+            )}
+            {training ? "Training & Calibrating..." : "Train / Retrain Model"}
+          </button>
+        </MagneticButton>
       </div>
 
       {/* Seller Profile & Thresholds Form */}
@@ -296,21 +283,23 @@ export const SettingsPage: React.FC = () => {
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-          <label className="text-xs text-slate-600 dark:text-slate-400 flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-3">
+            <SquashToggle
+              size="sm"
               checked={settings.thresholds_are_provisional}
-              onChange={(e) =>
+              onChange={() =>
                 setSettings({
                   ...settings,
-                  thresholds_are_provisional: e.target.checked,
+                  thresholds_are_provisional: !settings.thresholds_are_provisional,
                 })
               }
-              className="rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500"
+              ariaLabel="Mark risk thresholds as provisional"
             />
-            Mark risk thresholds as provisional until tuned on live outcomes
-          </label>
+            <span className="text-xs text-slate-600 dark:text-slate-400">
+              Mark risk thresholds as provisional until tuned on live outcomes
+            </span>
+          </div>
           <button
             type="submit"
             disabled={saving}
@@ -337,15 +326,17 @@ export const SettingsPage: React.FC = () => {
               </h2>
             </div>
             {recThresh && (
-              <button
-                onClick={() => handleApplyRecommendedThresholds(activeModel.id)}
-                disabled={applyingThresholds}
-                className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold disabled:opacity-50 transition-colors"
-              >
-                {applyingThresholds
-                  ? "Applying..."
-                  : `Apply Recommended (${(recThresh.low_risk_threshold * 100).toFixed(0)}% / ${(recThresh.high_risk_threshold * 100).toFixed(0)}%)`}
-              </button>
+              <MagneticButton disabled={applyingThresholds} maxOffset={5}>
+                <button
+                  onClick={() => handleApplyRecommendedThresholds(activeModel.id)}
+                  disabled={applyingThresholds}
+                  className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold disabled:opacity-50 transition-colors"
+                >
+                  {applyingThresholds
+                    ? "Applying..."
+                    : `Apply Recommended (${(recThresh.low_risk_threshold * 100).toFixed(0)}% / ${(recThresh.high_risk_threshold * 100).toFixed(0)}%)`}
+                </button>
+              </MagneticButton>
             )}
           </div>
 
@@ -740,32 +731,6 @@ export const SettingsPage: React.FC = () => {
           )}
         </div>
       )}
-
-      {/* Discreet Workspace Sample Data Utility */}
-      <div className="ui-card p-5 flex flex-wrap items-center justify-between gap-4 border-dashed">
-        <div className="flex items-start gap-3">
-          <div className="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 flex items-center justify-center shrink-0">
-            <Database className="w-4 h-4" />
-          </div>
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-              Workspace Sample Dataset
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Populate or reset this workspace with sample store orders and retrain the baseline model for pipeline verification.
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={handleSeedDemo}
-          disabled={seeding}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold disabled:opacity-50 transition-colors"
-        >
-          {seeding && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-          {seeding ? "Loading & Training..." : "Load / Reset Sample Data"}
-        </button>
-      </div>
     </div>
   );
 };

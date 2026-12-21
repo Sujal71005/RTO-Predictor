@@ -12,6 +12,9 @@ import {
 import { TableSkeleton } from "../components/Skeleton";
 import { StatusBadge } from "../components/StatusBadge";
 import { useToast } from "../components/Toast";
+import { ExpandableSearch } from "../components/ui/ExpandableSearch";
+import { HoldToConfirmButton } from "../components/ui/HoldToConfirmButton";
+import { MagneticButton } from "../components/ui/MagneticButton";
 import { apiClient, extractApiError } from "../services/api";
 import type { DataImportItem } from "../types/api";
 
@@ -40,6 +43,7 @@ export const ImportsPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<DataImportItem | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [historySearch, setHistorySearch] = useState("");
 
   const loadHistory = async () => {
     try {
@@ -188,6 +192,14 @@ export const ImportsPage: React.FC = () => {
     ? preview.required_fields.filter((f) => !mapping[f])
     : [];
 
+  const filteredImports = historySearch.trim()
+    ? imports.filter(
+        (imp) =>
+          imp.filename.toLowerCase().includes(historySearch.trim().toLowerCase()) ||
+          imp.source.toLowerCase().includes(historySearch.trim().toLowerCase())
+      )
+    : imports;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -317,14 +329,16 @@ export const ImportsPage: React.FC = () => {
               {previewing && <Loader2 className="w-4 h-4 animate-spin" />}
               {previewing ? "Inspecting..." : "1. Preview & Map Columns"}
             </button>
-            <button
-              type="submit"
-              disabled={!file || uploading || missingRequired.length > 0}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium shadow-sm shadow-indigo-600/20 disabled:opacity-50 transition-colors"
-            >
-              {uploading && <Loader2 className="w-4 h-4 animate-spin" />}
-              {uploading ? "Validating & Importing..." : "2. Validate & Import CSV"}
-            </button>
+            <MagneticButton disabled={!file || uploading || missingRequired.length > 0}>
+              <button
+                type="submit"
+                disabled={!file || uploading || missingRequired.length > 0}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium shadow-sm shadow-indigo-600/20 disabled:opacity-50 transition-colors"
+              >
+                {uploading && <Loader2 className="w-4 h-4 animate-spin" />}
+                {uploading ? "Validating & Importing..." : "2. Validate & Import CSV"}
+              </button>
+            </MagneticButton>
           </div>
         </div>
 
@@ -507,13 +521,21 @@ export const ImportsPage: React.FC = () => {
         <TableSkeleton rows={4} cols={8} />
       ) : (
         <div className="ui-card overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-              Import History
-            </h2>
-            <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-              {imports.length} batch{imports.length === 1 ? "" : "es"}
-            </span>
+          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                Import History
+              </h2>
+              <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                {filteredImports.length} batch{filteredImports.length === 1 ? "" : "es"}
+              </span>
+            </div>
+            <ExpandableSearch
+              value={historySearch}
+              onChange={setHistorySearch}
+              placeholder="Filter filenames..."
+              ariaLabel="Filter import history by filename"
+            />
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
@@ -531,7 +553,7 @@ export const ImportsPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                {imports.map((imp) => (
+                {filteredImports.map((imp) => (
                   <tr
                     key={imp.id}
                     className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
@@ -574,13 +596,15 @@ export const ImportsPage: React.FC = () => {
                     </td>
                   </tr>
                 ))}
-                {imports.length === 0 && (
+                {filteredImports.length === 0 && (
                   <tr>
                     <td
                       colSpan={9}
                       className="px-6 py-10 text-center text-sm text-slate-500 dark:text-slate-400"
                     >
-                      No CSV imports yet. Upload your first order file above.
+                      {imports.length === 0
+                        ? "No CSV imports yet. Upload your first order file above."
+                        : "No imports match your search filter."}
                     </td>
                   </tr>
                 )}
@@ -634,7 +658,7 @@ export const ImportsPage: React.FC = () => {
               </p>
             </div>
 
-            <div className="flex justify-end gap-2.5 pt-1">
+            <div className="flex items-start justify-end gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => setConfirmDelete(null)}
@@ -643,17 +667,16 @@ export const ImportsPage: React.FC = () => {
               >
                 Cancel
               </button>
-              <button
-                type="button"
-                onClick={handleConfirmDelete}
+              <HoldToConfirmButton
+                label="Hold to Delete"
+                holdingLabel="Deleting..."
+                variant="danger"
+                holdDurationMs={1200}
+                loading={deletingId === confirmDelete.id}
                 disabled={deletingId !== null}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-50 transition-colors"
-              >
-                {deletingId === confirmDelete.id && (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                )}
-                {deletingId === confirmDelete.id ? "Deleting..." : "Confirm Delete"}
-              </button>
+                icon={<Trash2 className="w-3.5 h-3.5" />}
+                onConfirm={handleConfirmDelete}
+              />
             </div>
           </div>
         </div>

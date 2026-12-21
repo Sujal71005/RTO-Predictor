@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from "react";
 import {
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Eye,
+  MoreVertical,
   Plus,
   RefreshCw,
-  Search,
+  RotateCcw,
   Sparkles,
   X,
 } from "lucide-react";
@@ -12,6 +15,9 @@ import { RiskBadge, formatINR } from "../components/RiskBadge";
 import { TableSkeleton } from "../components/Skeleton";
 import { PaymentBadge, StatusBadge, humanizeLabel } from "../components/StatusBadge";
 import { useToast } from "../components/Toast";
+import { ExpandableSearch } from "../components/ui/ExpandableSearch";
+import { OriginAwareMenu } from "../components/ui/OriginAwareMenu";
+import { SlidingSegmentedControl } from "../components/ui/SlidingSegmentedControl";
 import { apiClient, extractApiError } from "../services/api";
 import type { OrderItem, OrderListResponse } from "../types/api";
 
@@ -32,6 +38,8 @@ export const OrdersPage: React.FC = () => {
   const [newOrder, setNewOrder] = useState({
     external_order_id: `ORD-${Date.now().toString().slice(-6)}`,
     external_customer_id: "CUST-NEW-01",
+    customer_phone: "",
+    messaging_consent: true,
     pincode: "800001",
     order_value: "2499",
     payment_method: "COD",
@@ -75,6 +83,8 @@ export const OrdersPage: React.FC = () => {
     try {
       const res = await apiClient.post<OrderItem>("/orders", {
         ...newOrder,
+        customer_phone: newOrder.customer_phone.trim() || undefined,
+        messaging_consent: newOrder.messaging_consent,
         order_value: Number(newOrder.order_value),
         score_immediately: true,
       });
@@ -84,6 +94,8 @@ export const OrdersPage: React.FC = () => {
       setNewOrder({
         ...newOrder,
         external_order_id: `ORD-${Date.now().toString().slice(-6)}`,
+        customer_phone: "",
+        messaging_consent: true,
       });
       await loadOrders();
     } catch (err: any) {
@@ -214,6 +226,32 @@ export const OrdersPage: React.FC = () => {
             placeholder="Product Category"
             className="ui-input px-3 py-2 text-sm"
           />
+          <input
+            type="tel"
+            value={newOrder.customer_phone}
+            onChange={(e) => setNewOrder({ ...newOrder, customer_phone: e.target.value })}
+            placeholder="e.g. 9876543210"
+            aria-label="Customer Phone (optional)"
+            className="ui-input px-3 py-2 text-sm"
+          />
+          <label className="md:col-span-2 flex items-start gap-2.5 px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={newOrder.messaging_consent}
+              onChange={(e) =>
+                setNewOrder({ ...newOrder, messaging_consent: e.target.checked })
+              }
+              className="mt-0.5 rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500"
+            />
+            <span className="leading-tight">
+              <span className="block text-xs font-medium text-slate-800 dark:text-slate-100">
+                Customer Messaging Consent
+              </span>
+              <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                Required before sending WhatsApp/SMS confirmation
+              </span>
+            </span>
+          </label>
           <div className="md:col-span-3 flex justify-end">
             <button
               type="submit"
@@ -227,70 +265,72 @@ export const OrdersPage: React.FC = () => {
       )}
 
       {/* Filters Toolbar */}
-      <div className="ui-card p-3.5 flex flex-wrap gap-2.5 items-center">
-        <div className="relative flex-1 min-w-[210px]">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
+      <div className="ui-card p-3.5 flex flex-wrap gap-3 items-center justify-between">
+        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
+          <ExpandableSearch
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                setPage(1);
-                loadOrders();
-              }
+            onChange={setSearch}
+            onSubmit={() => {
+              setPage(1);
+              loadOrders();
             }}
             placeholder="Search order ID, customer, pincode..."
-            className="ui-input w-full pl-9 pr-3 py-2 text-sm"
+            ariaLabel="Search orders"
+          />
+          <SlidingSegmentedControl
+            size="sm"
+            ariaLabel="Filter orders by risk tier"
+            value={riskFilter}
+            onChange={(val) => {
+              setPage(1);
+              setRiskFilter(val);
+            }}
+            options={[
+              { value: "", label: "All Risk" },
+              { value: "HIGH", label: "High" },
+              { value: "MEDIUM", label: "Medium" },
+              { value: "LOW", label: "Low" },
+            ]}
           />
         </div>
-        <select
-          value={paymentFilter}
-          onChange={(e) => {
-            setPage(1);
-            setPaymentFilter(e.target.value);
-          }}
-          className="ui-input px-3 py-2 text-sm"
-        >
-          <option value="">All Payments</option>
-          <option value="COD">COD</option>
-          <option value="PREPAID">Prepaid</option>
-        </select>
-        <select
-          value={riskFilter}
-          onChange={(e) => {
-            setPage(1);
-            setRiskFilter(e.target.value);
-          }}
-          className="ui-input px-3 py-2 text-sm"
-        >
-          <option value="">All Risk Tiers</option>
-          <option value="HIGH">High</option>
-          <option value="MEDIUM">Medium</option>
-          <option value="LOW">Low</option>
-        </select>
-        <select
-          value={outcomeFilter}
-          onChange={(e) => {
-            setPage(1);
-            setOutcomeFilter(e.target.value);
-          }}
-          className="ui-input px-3 py-2 text-sm"
-        >
-          <option value="">All Outcomes</option>
-          <option value="pending">Pending</option>
-          <option value="delivered">Delivered</option>
-          <option value="rto">RTO</option>
-          <option value="cancelled_pre_shipment">Cancelled Pre-Ship</option>
-        </select>
-        <button
-          onClick={() => {
-            setPage(1);
-            loadOrders();
-          }}
-          className="px-4 py-2 bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-700 text-white rounded-lg text-sm font-medium transition-colors"
-        >
-          Search
-        </button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={paymentFilter}
+            onChange={(e) => {
+              setPage(1);
+              setPaymentFilter(e.target.value);
+            }}
+            className="ui-input px-3 py-2 text-xs"
+          >
+            <option value="">All Payments</option>
+            <option value="COD">COD</option>
+            <option value="PREPAID">Prepaid</option>
+          </select>
+          <select
+            value={outcomeFilter}
+            onChange={(e) => {
+              setPage(1);
+              setOutcomeFilter(e.target.value);
+            }}
+            className="ui-input px-3 py-2 text-xs"
+          >
+            <option value="">All Outcomes</option>
+            <option value="pending">Pending</option>
+            <option value="delivered">Delivered</option>
+            <option value="rto">RTO</option>
+            <option value="cancelled_pre_shipment">Cancelled Pre-Ship</option>
+          </select>
+          <button
+            onClick={() => {
+              setPage(1);
+              loadOrders();
+            }}
+            className="px-3.5 py-2 bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-colors"
+          >
+            Apply
+          </button>
+        </div>
       </div>
 
       {/* Orders Table */}
@@ -354,16 +394,60 @@ export const OrdersPage: React.FC = () => {
                         <StatusBadge status={o.outcome_status} />
                       </td>
                       <td className="px-3.5 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedOrder(o);
-                          }}
-                          className="text-indigo-600 dark:text-indigo-400 hover:underline text-xs font-semibold"
-                        >
-                          Inspect
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedOrder(o);
+                            }}
+                            className="text-indigo-600 dark:text-indigo-400 hover:underline text-xs font-semibold"
+                          >
+                            Inspect
+                          </button>
+                          <OriginAwareMenu
+                            align="right"
+                            widthClass="w-48"
+                            trigger={(props) => (
+                              <button
+                                type="button"
+                                {...props}
+                                aria-label={`Actions for order ${o.external_order_id}`}
+                                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                              >
+                                <MoreVertical className="w-4 h-4" />
+                              </button>
+                            )}
+                            items={[
+                              {
+                                id: "inspect",
+                                label: "Inspect Risk Factors",
+                                icon: <Eye className="w-3.5 h-3.5 text-indigo-500" />,
+                                onSelect: () => setSelectedOrder(o),
+                              },
+                              {
+                                id: "rescore",
+                                label: "Recalculate Score",
+                                icon: <RefreshCw className="w-3.5 h-3.5 text-slate-500" />,
+                                onSelect: () => handleRecalculate(o.id),
+                              },
+                              {
+                                id: "delivered",
+                                label: "Mark Delivered",
+                                icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />,
+                                dividerBefore: true,
+                                onSelect: () => handleOutcomeChange(o.id, "delivered"),
+                              },
+                              {
+                                id: "rto",
+                                label: "Mark Confirmed RTO",
+                                icon: <RotateCcw className="w-3.5 h-3.5" />,
+                                danger: true,
+                                onSelect: () => handleOutcomeChange(o.id, "rto"),
+                              },
+                            ]}
+                          />
+                        </div>
                       </td>
                     </tr>
                   );

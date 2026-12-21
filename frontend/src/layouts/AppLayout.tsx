@@ -8,17 +8,21 @@ import {
   LogOut,
   MapPin,
   Menu,
+  Moon,
   Package,
   Settings,
-  ShieldAlert,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
+  Sun,
   Upload,
   X,
 } from "lucide-react";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { LogoutConfirmModal } from "../components/ui/LogoutConfirmModal";
+import { OriginAwareMenu } from "../components/ui/OriginAwareMenu";
 import { useAuth } from "../hooks/useAuth";
+import { useTheme } from "../hooks/useTheme";
 
 interface NavItem {
   to: string;
@@ -88,10 +92,12 @@ function getInitialCollapsed(): boolean {
 
 export const AppLayout: React.FC = () => {
   const { user, logout } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState<boolean>(getInitialCollapsed);
   const [mobileOpen, setMobileOpen] = useState<boolean>(false);
+  const [logoutOpen, setLogoutOpen] = useState<boolean>(false);
 
   useEffect(() => {
     try {
@@ -105,12 +111,18 @@ export const AppLayout: React.FC = () => {
     setMobileOpen(false);
   }, [location.pathname]);
 
-  const handleLogout = () => {
+  const requestLogout = () => {
+    setMobileOpen(false);
+    setLogoutOpen(true);
+  };
+
+  const handleConfirmLogout = () => {
+    setLogoutOpen(false);
     logout();
     navigate("/login");
   };
 
-  const pageTitle = ROUTE_TITLES[location.pathname] || "RTO Risk Predictor";
+  const pageTitle = ROUTE_TITLES[location.pathname] || "RTO Radar";
   const initials = (user?.full_name || user?.business_name || "S")
     .split(/\s+/)
     .slice(0, 2)
@@ -130,15 +142,17 @@ export const AppLayout: React.FC = () => {
           className={`flex items-center gap-2.5 min-w-0 ${
             isCompact ? "justify-center" : ""
           }`}
-          title="RTO Risk Predictor"
+          title="RTO Radar"
         >
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center shadow-sm shadow-indigo-500/20 shrink-0">
-            <ShieldAlert className="w-5 h-5 text-white" />
-          </div>
+          <img
+            src="/logo.png"
+            alt="RTO Radar"
+            className="h-9 w-9 rounded-xl object-cover shrink-0"
+          />
           {!isCompact && (
             <div className="min-w-0">
               <div className="text-sm font-bold tracking-tight text-slate-900 dark:text-white truncate">
-                RTO Predictor
+                RTO Radar
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                 {user?.business_name || "Seller Workspace"}
@@ -248,7 +262,7 @@ export const AppLayout: React.FC = () => {
           )}
           <button
             type="button"
-            onClick={handleLogout}
+            onClick={requestLogout}
             title="Sign Out"
             aria-label="Sign Out"
             className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:text-slate-400 dark:hover:text-rose-400 dark:hover:bg-rose-500/10 transition-colors shrink-0"
@@ -309,18 +323,77 @@ export const AppLayout: React.FC = () => {
 
           <div className="flex items-center gap-2.5 shrink-0">
             <ThemeToggle />
-            <div className="hidden sm:flex items-center gap-2.5 pl-2.5 border-l border-slate-200 dark:border-slate-800">
-              <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 flex items-center justify-center text-xs font-bold">
-                {initials}
-              </div>
-              <div className="hidden md:block leading-tight">
-                <div className="text-xs font-semibold text-slate-800 dark:text-slate-100 max-w-[140px] truncate">
-                  {user?.full_name || "Seller"}
-                </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[140px] truncate">
-                  {user?.business_name || "Workspace"}
-                </div>
-              </div>
+            <div className="hidden sm:flex items-center pl-2.5 border-l border-slate-200 dark:border-slate-800">
+              <OriginAwareMenu
+                align="right"
+                widthClass="w-60"
+                header={
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 flex items-center justify-center text-xs font-bold shrink-0">
+                      {initials}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                        {user?.full_name || "Seller"}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {user?.email}
+                      </div>
+                    </div>
+                  </div>
+                }
+                trigger={(triggerProps) => (
+                  <button
+                    type="button"
+                    {...triggerProps}
+                    aria-label="Open account menu"
+                    className={`flex items-center gap-2.5 px-2 py-1.5 rounded-xl transition-colors ${
+                      triggerProps.open
+                        ? "bg-slate-100 dark:bg-slate-800"
+                        : "hover:bg-slate-100 dark:hover:bg-slate-800/70"
+                    }`}
+                  >
+                    <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 flex items-center justify-center text-xs font-bold">
+                      {initials}
+                    </div>
+                    <div className="hidden md:block leading-tight text-left">
+                      <div className="text-xs font-semibold text-slate-800 dark:text-slate-100 max-w-[140px] truncate">
+                        {user?.full_name || "Seller"}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[140px] truncate">
+                        {user?.business_name || "Workspace"}
+                      </div>
+                    </div>
+                  </button>
+                )}
+                items={[
+                  {
+                    id: "theme",
+                    label: isDark ? "Switch to Light Mode" : "Switch to Dark Mode",
+                    icon: isDark ? (
+                      <Sun className="w-4 h-4 text-amber-400" />
+                    ) : (
+                      <Moon className="w-4 h-4 text-slate-500" />
+                    ),
+                    onSelect: toggleTheme,
+                  },
+                  {
+                    id: "settings",
+                    label: "Settings & ML",
+                    description: "Thresholds, calibration & integrations",
+                    icon: <Settings className="w-4 h-4 text-slate-500" />,
+                    onSelect: () => navigate("/settings"),
+                  },
+                  {
+                    id: "logout",
+                    label: "Sign Out",
+                    icon: <LogOut className="w-4 h-4" />,
+                    danger: true,
+                    dividerBefore: true,
+                    onSelect: requestLogout,
+                  },
+                ]}
+              />
             </div>
           </div>
         </header>
@@ -330,6 +403,15 @@ export const AppLayout: React.FC = () => {
           <Outlet />
         </main>
       </div>
+
+      {/* Logout Confirmation Modal */}
+      <LogoutConfirmModal
+        open={logoutOpen}
+        sellerName={user?.full_name || user?.business_name}
+        sellerEmail={user?.email}
+        onCancel={() => setLogoutOpen(false)}
+        onConfirm={handleConfirmLogout}
+      />
     </div>
   );
 };
