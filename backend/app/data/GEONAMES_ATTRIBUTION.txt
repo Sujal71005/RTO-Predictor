@@ -1,0 +1,9 @@
+Indian Pincode Centroid Reference Dataset
+Source: GeoNames Postal Code Dataset (IN.zip) - https://www.geonames.org/
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Notes:
+- Coordinates represent averaged post-office centroids per 6-digit Indian pincode.
+- Used strictly for Leaflet geographic visualization; never used alone to reject orders.
+- Pincodes absent from this file are returned as unmapped (geocoded=False) without fabrication.
