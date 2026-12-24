@@ -25,20 +25,23 @@ An end-to-end, modular monolithic web application that helps Indian D2C and e-co
 
 ## Environment Variables
 
-Copy `.env.example` to `.env` and update secrets before running in production:
+Copy `.env.example` to `.env`, replace every placeholder with local or deployment-specific values, and keep `.env` untracked. Never commit provider tokens, passwords, JWT secrets or webhook secrets.
 
 | Variable | Description | Default / Example |
 |---|---|---|
-| `DATABASE_URL` | PostgreSQL connection string | `postgresql://rto_user:rto_dev_password@127.0.0.1:5432/rto_predictor` |
-| `TEST_DATABASE_URL` | PostgreSQL test database URL | `postgresql://rto_user:rto_dev_password@127.0.0.1:5432/rto_predictor_test` |
+| `DATABASE_URL` | PostgreSQL connection string | `postgresql://DB_USER:DB_PASSWORD@127.0.0.1:5432/DB_NAME` |
+| `TEST_DATABASE_URL` | Dedicated disposable PostgreSQL test URL | `postgresql://TEST_DB_USER:TEST_DB_PASSWORD@127.0.0.1:5433/TEST_DB_NAME` |
 | `JWT_SECRET_KEY` | Signing secret for JWT access tokens | Change to a 64-char random secret |
 | `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` | Token expiry in minutes | `120` |
 | `CORS_ORIGINS` | Allowed frontend origins (comma-separated) | `http://localhost:5173,http://127.0.0.1:5173` |
 | `MAX_UPLOAD_SIZE_MB` | Maximum CSV upload size | `10` |
 | `MODELS_DIR` | Directory for Joblib model artifacts | `../models` |
 | `WHATSAPP_PROVIDER`, `WHATSAPP_API_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | Optional Meta Cloud API credentials | `dry_run` (default) |
+| `TWILIO_WHATSAPP_FROM` | Optional Twilio WhatsApp sender | empty (dry-run default) |
 | `SMS_PROVIDER`, `SMS_ACCOUNT_SID`, `SMS_AUTH_TOKEN`, `SMS_FROM_NUMBER` | Optional Twilio SMS credentials | `dry_run` (default) |
+| `VOICE_PROVIDER`, `VOICE_FROM_NUMBER` | Optional Twilio voice settings | `dry_run` (default) |
 | `SHOPIFY_WEBHOOK_SECRET`, `WOOCOMMERCE_WEBHOOK_SECRET` | Optional store webhook HMAC secrets | empty (disabled) |
+| `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, `META_APP_SECRET`, `WHATSAPP_PHONE_LOOKUP_SECRET` | Meta webhook and seller-scoped phone lookup secrets | empty (disabled until configured) |
 | `VITE_API_BASE_URL` | Backend API base URL for Vite frontend | `http://127.0.0.1:8000/api` |
 
 ---
@@ -46,10 +49,13 @@ Copy `.env.example` to `.env` and update secrets before running in production:
 ## Running Locally
 
 ### 1. Database Setup & Migrations
-Ensure PostgreSQL is running with database `rto_predictor` and user `rto_user`, then run:
+Create a PostgreSQL database and set both `DATABASE_URL` and `JWT_SECRET_KEY` in `.env`, then run:
 
 ```bash
 cd backend
+python -m venv .venv
+# Windows: .venv\\Scripts\\Activate.ps1
+# macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 alembic upgrade head
 ```
@@ -80,6 +86,8 @@ docker compose up --build
 ## Running Tests
 
 ### Backend Tests (Pytest + PostgreSQL)
+Set `TEST_DATABASE_URL` to a separate disposable test database before running pytest. Test fixtures may drop and recreate tables. Never point it at the populated application database.
+
 ```bash
 cd backend
 pytest -v
@@ -96,7 +104,8 @@ npm run build
 
 ## Demo Account & Quickstart
 
-A demo account can be seeded or registered directly in the UI:
-- **Demo Email**: `demo@rtorisk.in`
-- **Demo Password**: `DemoPass123!`
-- After logging in, click **"Load / Reset Synthetic Demo Data"** on the Dashboard to generate 320 synthetic Indian D2C orders, train the 3-model comparison pipeline, and score pending orders.
+A demo account can be seeded or registered directly in the UI. Use only disposable local credentials; no demo password is published here. After logging in, click **"Load / Reset Synthetic Demo Data"** on the Dashboard to generate 320 synthetic Indian D2C orders, train the 3-model comparison pipeline, and score pending orders.
+
+## WhatsApp production notes
+
+Meta WhatsApp Cloud API credentials remain server-side in `.env`. Configure the Meta phone number, access token, webhook verification token and app secret only in the deployment environment. Register `/api/webhooks/meta/whatsapp` and subscribe the required WhatsApp message/status fields. An HTTP 2xx response means Meta accepted the outbound request; it does not guarantee delivery. Delivery and read states arrive asynchronously through Meta webhooks. Keep dry-run enabled during development and use an approved test recipient for any live sandbox test.

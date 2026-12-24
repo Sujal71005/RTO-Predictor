@@ -52,14 +52,17 @@ def create_recommended_intervention(
 
     # Optional automatic WhatsApp/SMS trigger for HIGH-risk orders (still dry-run by default & consent-guarded).
     notif_cfg = seller.notification_config or {}
-    if bool(notif_cfg.get("auto_trigger_high_risk", False)) and prediction.risk_category == "HIGH":
-        auto_action = prediction.suggested_action
+    if ((prediction.risk_category == "HIGH" and bool(notif_cfg.get("auto_trigger_high_risk", False))) or
+        (prediction.risk_category == "MEDIUM" and bool(notif_cfg.get("auto_trigger_medium_risk", False)))):
+        key = "high_risk_auto_action" if prediction.risk_category == "HIGH" else "medium_risk_auto_action"
+        auto_action = str(notif_cfg.get(key, "whatsapp_confirmation"))
         if auto_action not in {
             "whatsapp_confirmation",
             "prepaid_nudge",
             "address_verification",
             "partial_advance",
             "sms_confirmation",
+            "confirmation_call",
         }:
             auto_action = "whatsapp_confirmation"
         intervention = approve_and_execute_intervention(
@@ -67,7 +70,7 @@ def create_recommended_intervention(
             seller=seller,
             intervention=intervention,
             approved_action=auto_action,
-            notes="Auto-triggered on HIGH RTO risk score",
+            notes=f"Auto-triggered on {prediction.risk_category} RTO risk score",
             execute_now=True,
         )
 

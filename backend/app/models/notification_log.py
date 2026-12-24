@@ -12,7 +12,7 @@ class NotificationLog(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     seller_id: Mapped[int] = mapped_column(Integer, ForeignKey("sellers.id", ondelete="CASCADE"), nullable=False, index=True)
-    order_id: Mapped[int] = mapped_column(Integer, ForeignKey("orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    order_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("orders.id", ondelete="CASCADE"), nullable=True, index=True)
     intervention_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("interventions.id", ondelete="SET NULL"), nullable=True, index=True)
 
     channel: Mapped[str] = mapped_column(String(30), nullable=False)  # whatsapp, sms, call_reminder
@@ -23,6 +23,7 @@ class NotificationLog(Base):
     delivery_status: Mapped[str] = mapped_column(String(40), nullable=False)  # simulated_sent, sent, failed, blocked_no_consent
     retry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    provider_message_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
     )

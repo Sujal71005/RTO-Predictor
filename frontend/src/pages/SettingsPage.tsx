@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Activity,
   Cpu,
@@ -28,6 +28,41 @@ export const SettingsPage: React.FC = () => {
   const [simResult, setSimResult] = useState<any>(null);
   const [testingChannel, setTestingChannel] = useState<string | null>(null);
   const [notifTestResult, setNotifTestResult] = useState<any>(null);
+  const [testRecipient, setTestRecipient] = useState("");
+  const [savingWhatsApp, setSavingWhatsApp] = useState(false);
+  const deliveryPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const stopDeliveryPolling = () => {
+    if (deliveryPollRef.current) {
+      clearInterval(deliveryPollRef.current);
+      deliveryPollRef.current = null;
+    }
+  };
+
+  useEffect(() => () => stopDeliveryPolling(), []);
+
+  const refreshDeliveryStatus = async (providerMessageId?: string) => {
+    const id = providerMessageId || notifTestResult?.provider_message_id;
+    if (!id) return null;
+    const res = await apiClient.get<any[]>("/interventions/notifications", {
+      params: { provider_message_id: id, limit: 1 },
+    });
+    const latest = res.data?.[0];
+    if (latest) setNotifTestResult((current: any) => ({ ...current, delivery_status: latest.delivery_status, error_message: latest.error_message }));
+    return latest;
+  };
+
+  const startDeliveryPolling = (providerMessageId: string) => {
+    stopDeliveryPolling();
+    const started = Date.now();
+    deliveryPollRef.current = setInterval(async () => {
+      try {
+        const latest = await refreshDeliveryStatus(providerMessageId);
+        if (latest && ["delivered", "read", "failed"].includes(latest.delivery_status)) stopDeliveryPolling();
+        if (Date.now() - started >= 30000) stopDeliveryPolling();
+      } catch { /* keep the accepted result visible; polling will time out */ }
+    }, 2000);
+  };
 
   const loadAll = async () => {
     const [setRes, modRes, monRes, intRes] = await Promise.all([
@@ -59,6 +94,7 @@ export const SettingsPage: React.FC = () => {
         high_risk_threshold: settings.high_risk_threshold,
         thresholds_are_provisional: settings.thresholds_are_provisional,
         cost_assumptions: settings.cost_assumptions,
+        notification_config: settings.notification_config,
       });
       setSettings(res.data);
       toast.success("Settings saved successfully.");
@@ -124,21 +160,46 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
-  const handleTestNotification = async (channel: "whatsapp" | "sms") => {
+  const handleTestNotification = async (channel: "whatsapp" | "sms" | "call", sendLive = false) => {
+    if (!testRecipient.trim()) {
+      toast.error("Enter a recipient phone number before testing.");
+      return;
+    }
+    if (sendLive && !window.confirm("Send one live WhatsApp Sandbox test to this recipient?")) return;
     setTestingChannel(channel);
+    stopDeliveryPolling();
     setNotifTestResult(null);
     try {
       const res = await apiClient.post("/integrations/test-notification", {
         channel,
-        recipient: "+919876543210",
-        send_live: false,
+        recipient: testRecipient.trim(),
+        send_live: sendLive,
       });
       setNotifTestResult(res.data);
-      toast.success(`${humanizeLabel(channel)} dry-run test completed.`);
+      if (sendLive && res.data.provider_message_id && res.data.delivery_status === "sent") {
+        startDeliveryPolling(res.data.provider_message_id);
+      }
+      toast.success(`${humanizeLabel(channel)} ${sendLive ? "live test requested" : "dry-run test completed"}.`);
     } catch (err: any) {
       toast.error(extractApiError(err, `Failed to test ${channel} notification.`));
     } finally {
       setTestingChannel(null);
+    }
+  };
+
+  const saveWhatsAppConfig = async (next: Record<string, any>) => {
+    if (!settings) return;
+    setSavingWhatsApp(true);
+    try {
+      const res = await apiClient.put<SellerSettings>("/settings", {
+        notification_config: { ...settings.notification_config, ...next },
+      });
+      setSettings(res.data);
+      toast.success("WhatsApp settings saved.");
+    } catch (err: any) {
+      toast.error(extractApiError(err, "Failed to save WhatsApp settings."));
+    } finally {
+      setSavingWhatsApp(false);
     }
   };
 
@@ -165,6 +226,7 @@ export const SettingsPage: React.FC = () => {
   const activeModel = models.find((m) => m.is_active) || models[0];
   const calReport = activeModel?.calibration_report;
   const recThresh = calReport?.recommended_thresholds;
+  const whatsappConfig = settings.notification_config || {};
 
   return (
     <div className="space-y-6">
@@ -635,6 +697,11 @@ export const SettingsPage: React.FC = () => {
                   : "Simulate Shopify Webhook (HMAC)"}
               </button>
             </div>
+            <div className="p-4 bg-slate-50 dark:bg-slate-900/70 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+              <div className="flex items-center justify-between gap-2"><strong className="text-slate-900 dark:text-white">Twilio Voice Call</strong><StatusBadge status={integrationStatus.call?.mode || "dry_run"} /></div>
+              <div className="text-slate-500 dark:text-slate-400">Provider: {humanizeLabel(integrationStatus.call?.provider || "dry_run")} · Credentials: <strong>{integrationStatus.call?.credentials_configured ? "Configured" : "Not set"}</strong></div>
+              <button type="button" onClick={() => handleTestNotification("call")} disabled={testingChannel !== null} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-medium disabled:opacity-50 transition-colors">{testingChannel === "call" ? "Testing..." : "Test Call (Dry-Run)"}</button>
+            </div>
 
             <div className="p-4 bg-slate-50 dark:bg-slate-900/70 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
@@ -681,6 +748,40 @@ export const SettingsPage: React.FC = () => {
               >
                 {testingChannel === "whatsapp" ? "Testing..." : "Test WhatsApp (Dry-Run)"}
               </button>
+              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-700 dark:text-slate-300">WhatsApp enabled</span>
+                  <SquashToggle checked={Boolean(whatsappConfig.whatsapp_enabled)} disabled={savingWhatsApp}
+                    ariaLabel="Enable WhatsApp notifications" size="sm"
+                    onChange={() => saveWhatsAppConfig({ whatsapp_enabled: !whatsappConfig.whatsapp_enabled })} />
+                </div>
+                <label className="block text-slate-700 dark:text-slate-300">
+                  <span className="block mb-1">Delivery mode</span>
+                  <select value={whatsappConfig.whatsapp_mode === "live" ? "live" : "dry_run"} disabled={savingWhatsApp}
+                    onChange={(e) => saveWhatsAppConfig({ whatsapp_mode: e.target.value })}
+                    className="ui-input w-full px-3 py-2">
+                    <option value="dry_run">Dry-run (safe)</option>
+                    <option value="live">Live</option>
+                  </select>
+                </label>
+                <div className="text-slate-500 dark:text-slate-400">
+                  Provider: <strong>{humanizeLabel(integrationStatus.whatsapp?.provider || "dry_run")}</strong>
+                  {" · "}Credentials: <strong>{integrationStatus.whatsapp?.credentials_configured ? "Configured" : "Not set"}</strong>
+                </div>
+                <label className="block text-slate-700 dark:text-slate-300">
+                  <span className="block mb-1">Test recipient</span>
+                  <input value={testRecipient} onChange={(e) => setTestRecipient(e.target.value)}
+                    placeholder="+919876543210" className="ui-input w-full px-3 py-2" inputMode="tel" />
+                </label>
+                <button type="button" onClick={() => handleTestNotification("whatsapp", true)}
+                  disabled={testingChannel !== null || !whatsappConfig.whatsapp_enabled || whatsappConfig.whatsapp_mode !== "live"}
+                  className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-medium disabled:opacity-50 transition-colors">
+                  {testingChannel === "whatsapp" ? "Testing..." : "Send Live WhatsApp Test"}
+                </button>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Live testing requires WhatsApp enabled and Live mode. Confirmation is required before sending.
+                </p>
+              </div>
             </div>
 
             <div className="p-4 bg-slate-50 dark:bg-slate-900/70 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5">
@@ -719,16 +820,27 @@ export const SettingsPage: React.FC = () => {
             </div>
           )}
 
-          {notifTestResult && (
-            <div className="p-3.5 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 rounded-xl text-emerald-900 dark:text-emerald-200 leading-relaxed">
+          {notifTestResult && (() => {
+            const status = notifTestResult.is_dry_run ? "simulated" : notifTestResult.delivery_status;
+            const terminal = ["delivered", "read", "failed"].includes(status);
+            const tone = status === "failed" ? "red" : ["delivered", "read"].includes(status) ? "emerald" : "slate";
+            return <div className={`p-3.5 rounded-xl border leading-relaxed ${tone === "red" ? "bg-red-50 border-red-200 text-red-900" : tone === "emerald" ? "bg-emerald-50 border-emerald-200 text-emerald-900" : "bg-slate-50 border-slate-200 text-slate-900"}`}>
               <strong>Notification Test ({humanizeLabel(notifTestResult.channel)}):</strong> status ={" "}
-              <strong>{humanizeLabel(notifTestResult.delivery_status)}</strong> · provider ={" "}
+              <strong>{status === "simulated" ? "Simulated" : status === "sent" ? "Accepted by Meta" : humanizeLabel(status)}</strong> · provider ={" "}
               {humanizeLabel(notifTestResult.provider)}
-              <div className="mt-1 text-emerald-800 dark:text-emerald-300">
+              <div className="mt-1">
+                Mode: {notifTestResult.is_dry_run ? "Dry-run simulation (not delivered)" : "Live provider response"}
+              </div>
+              {notifTestResult.error_message && (
+                <div className="mt-1 text-red-700 dark:text-red-300">Error: {notifTestResult.error_message}</div>
+              )}
+              <div className="mt-1">
                 Message preview: "{notifTestResult.message_preview}"
               </div>
-            </div>
-          )}
+              {notifTestResult.provider_message_id && !notifTestResult.is_dry_run && !terminal && <button type="button" onClick={() => refreshDeliveryStatus()} className="mt-2 underline">Refresh delivery status</button>}
+              {notifTestResult.provider_message_id && !notifTestResult.is_dry_run && terminal === false && <span className="ml-3 text-sm">Waiting for Meta delivery update</span>}
+            </div>;
+          })()}
         </div>
       )}
     </div>

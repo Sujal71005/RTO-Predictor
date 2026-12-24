@@ -21,6 +21,8 @@ class InterventionResponseUpdateRequest(BaseModel):
         allowed = {
             "awaiting_response",
             "confirmed",
+            "declined_confirmation",
+            "prepaid_interest",
             "cancelled_by_customer",
             "converted_to_prepaid",
             "no_response",
@@ -58,8 +60,8 @@ class InterventionOut(BaseModel):
 
 class NotificationLogOut(BaseModel):
     id: int
-    order_id: int
-    intervention_id: Optional[int]
+    order_id: Optional[int] = None
+    intervention_id: Optional[int] = None
     channel: str
     provider: str
     is_dry_run: bool
@@ -67,5 +69,5 @@ class NotificationLogOut(BaseModel):
     message_body: str
     delivery_status: str
     retry_count: int
-    error_message: Optional[str]
+    error_message: Optional[str] = None
     created_at: datetime

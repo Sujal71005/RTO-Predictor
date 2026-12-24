@@ -139,12 +139,15 @@ def record_customer_response(
 @router.get("/notifications", response_model=List[NotificationLogOut])
 def list_notification_logs(
     limit: int = Query(default=100, ge=1, le=500),
+    provider_message_id: Optional[str] = Query(default=None, min_length=1, max_length=255),
     db: Session = Depends(get_db),
     seller: Seller = Depends(get_current_seller),
 ):
+    query = db.query(NotificationLog).filter(NotificationLog.seller_id == seller.id)
+    if provider_message_id:
+        query = query.filter(NotificationLog.provider_message_id == provider_message_id)
     return (
-        db.query(NotificationLog)
-        .filter(NotificationLog.seller_id == seller.id)
+        query
         .order_by(NotificationLog.created_at.desc())
         .limit(limit)
         .all()

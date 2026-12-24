@@ -24,6 +24,7 @@ logging.basicConfig(
 )
 
 app_settings = get_settings()
+app_settings.validate_runtime_configuration()
 
 app = FastAPI(
     title=app_settings.APP_NAME,
@@ -50,6 +51,7 @@ app.include_router(interventions.router, prefix=API_PREFIX)
 app.include_router(analytics.router, prefix=API_PREFIX)
 app.include_router(settings_router.router, prefix=API_PREFIX)
 app.include_router(integrations.router, prefix=API_PREFIX)
+app.include_router(integrations.meta_webhook_router, prefix=API_PREFIX)
 app.include_router(demo.router, prefix=API_PREFIX)
 
 

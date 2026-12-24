@@ -54,6 +54,7 @@ export const InterventionsPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState("");
   const [actionChoice, setActionChoice] = useState<Record<number, string>>({});
   const [autoTrigger, setAutoTrigger] = useState(false);
+  const [mediumAutoTrigger, setMediumAutoTrigger] = useState(false);
   const [notifConfig, setNotifConfig] = useState<Record<string, any>>({});
   const [savingAuto, setSavingAuto] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,6 +74,7 @@ export const InterventionsPage: React.FC = () => {
     const cfg = settingsRes.data.notification_config || {};
     setNotifConfig(cfg);
     setAutoTrigger(Boolean(cfg.auto_trigger_high_risk));
+    setMediumAutoTrigger(Boolean(cfg.auto_trigger_medium_risk));
   };
 
   useEffect(() => {

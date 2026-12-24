@@ -14,6 +14,7 @@ from app.models.product import Product
 from app.models.seller import Seller
 from app.schemas.order import OrderCreateRequest
 from app.services.intervention_service import create_recommended_intervention
+from app.services.phone_lookup import phone_lookup_hash
 
 
 def create_and_optionally_score_order(
@@ -40,9 +41,16 @@ def create_and_optionally_score_order(
             seller_id=seller.id,
             external_customer_id=payload.external_customer_id,
             phone_masked=payload.customer_phone,
+            phone_lookup_hash=phone_lookup_hash(payload.customer_phone),
             messaging_consent=payload.messaging_consent,
         )
         db.add(cust)
+        db.flush()
+    elif payload.customer_phone and not cust.phone_masked:
+        cust.phone_masked = payload.customer_phone
+        cust.phone_lookup_hash = phone_lookup_hash(payload.customer_phone)
+        if payload.messaging_consent:
+            cust.messaging_consent = True
         db.flush()
 
     cat_norm = payload.product_category.strip().title()

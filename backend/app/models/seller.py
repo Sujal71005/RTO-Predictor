@@ -52,6 +52,12 @@ def default_notification_config() -> Dict[str, Any]:
         "sms_mode": "dry_run",
         "require_customer_consent": True,
         "auto_trigger_high_risk": False,
+        "auto_trigger_medium_risk": False,
+        "high_risk_auto_action": "whatsapp_confirmation",
+        "medium_risk_auto_action": "whatsapp_confirmation",
+        "auto_fallback_to_sms": False,
+        "call_enabled": False,
+        "call_mode": "dry_run",
         "whatsapp_template": "Hi! Please confirm your order {order_id} (Rs.{order_value}) to pincode {pincode}. Reply YES to confirm or NO to cancel.",
         "sms_template": "Confirm order {order_id} for Rs.{order_value}. Reply YES to ship.",
     }
@@ -108,3 +114,4 @@ class Seller(Base):
     products = relationship("Product", back_populates="seller", cascade="all, delete-orphan")
     data_imports = relationship("DataImport", back_populates="seller", cascade="all, delete-orphan")
     models = relationship("ModelRegistry", back_populates="seller", cascade="all, delete-orphan")
+    meta_whatsapp_integrations = relationship("MetaWhatsAppIntegration", back_populates="seller", cascade="all, delete-orphan")

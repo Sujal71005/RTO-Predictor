@@ -18,6 +18,7 @@ def verify_shopify_webhook(raw_body: bytes, hmac_header: str, webhook_secret: st
 def map_shopify_order_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Normalize a Shopify orders/create webhook JSON payload into internal order fields."""
     shipping = payload.get("shipping_address") or {}
+    billing = payload.get("billing_address") or {}
     customer = payload.get("customer") or {}
     line_items = payload.get("line_items") or []
 
@@ -45,4 +46,5 @@ def map_shopify_order_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
         "payment_method": "COD" if is_cod else "PREPAID",
         "product_category": category,
         "source": "shopify_webhook",
+        "customer_phone": shipping.get("phone") or billing.get("phone") or customer.get("phone"),
     }

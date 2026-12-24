@@ -11,6 +11,7 @@ from app.models.data_import import DataImport
 from app.models.order import Order
 from app.models.order_outcome import OrderOutcome
 from app.models.product import Product
+from app.services.phone_lookup import phone_lookup_hash
 
 REQUIRED_COLUMNS = {
     "order_id",
@@ -399,6 +400,7 @@ def ingest_historical_csv(
                 seller_id=seller_id,
                 external_customer_id=ext_customer_id,
                 phone_masked=phone_val if phone_val and phone_val.lower() != "nan" else None,
+                phone_lookup_hash=phone_lookup_hash(phone_val),
             )
 
         raw_sku = str(row.get("product_sku", "")).strip() if has_product_sku else ""

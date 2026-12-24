@@ -3,6 +3,8 @@ from app.models.data_import import DataImport
 from app.models.intervention import Intervention
 from app.models.model_registry import ModelRegistry
 from app.models.notification_log import NotificationLog
+from app.models.meta_webhook_event import MetaWebhookEvent
+from app.models.meta_whatsapp_integration import MetaWhatsAppIntegration
 from app.models.order import Order
 from app.models.order_outcome import OrderOutcome
 from app.models.prediction import Prediction
@@ -22,4 +24,6 @@ __all__ = [
     "Prediction",
     "Intervention",
     "NotificationLog",
+    "MetaWebhookEvent",
+    "MetaWhatsAppIntegration",
 ]

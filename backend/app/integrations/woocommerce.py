@@ -17,7 +17,8 @@ def verify_woocommerce_webhook(raw_body: bytes, signature_header: str, webhook_s
 
 def map_woocommerce_order_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Normalize a WooCommerce order.created webhook JSON payload into internal order fields."""
-    shipping = payload.get("shipping") or payload.get("billing") or {}
+    shipping = payload.get("shipping") or {}
+    billing = payload.get("billing") or {}
     line_items = payload.get("line_items") or []
 
     payment_method = str(payload.get("payment_method") or payload.get("payment_method_title") or "").lower()
@@ -37,7 +38,7 @@ def map_woocommerce_order_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
 
     first_item = line_items[0] if line_items else {}
     category = str(first_item.get("category") or first_item.get("name") or "General").strip()[:120] or "General"
-    pincode = str(shipping.get("postcode") or "").replace(" ", "").strip()
+    pincode = str(shipping.get("postcode") or billing.get("postcode") or "").replace(" ", "").strip()
 
     return {
         "external_order_id": f"WC-{payload.get('id') or payload.get('number')}",
@@ -48,4 +49,5 @@ def map_woocommerce_order_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
         "payment_method": "COD" if is_cod else "PREPAID",
         "product_category": category,
         "source": "woocommerce_webhook",
+        "customer_phone": billing.get("phone") or shipping.get("phone"),
     }

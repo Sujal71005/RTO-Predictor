@@ -20,10 +20,10 @@ class Settings(BaseSettings):
 
     APP_NAME: str = "AI-Based RTO Risk Predictor"
     APP_ENV: str = "development"
-    DATABASE_URL: str = "postgresql+psycopg2://rto_user:rto_dev_password@127.0.0.1:5432/rto_predictor"
-    TEST_DATABASE_URL: str = "postgresql+psycopg2://rto_user:rto_dev_password@127.0.0.1:5432/rto_predictor_test"
+    DATABASE_URL: str = ""
+    TEST_DATABASE_URL: str = ""
 
-    JWT_SECRET_KEY: str = "dev-only-local-rto-predictor-secret-key-change-in-production"
+    JWT_SECRET_KEY: str = ""
     JWT_ALGORITHM: str = "HS256"
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 120
 
@@ -35,27 +35,48 @@ class Settings(BaseSettings):
     WHATSAPP_PROVIDER: str = "dry_run"
     WHATSAPP_API_TOKEN: str = ""
     WHATSAPP_PHONE_NUMBER_ID: str = ""
-    TWILIO_WHATSAPP_FROM: str = "whatsapp:+14155238886"
+    TWILIO_WHATSAPP_FROM: str = ""
     SMS_PROVIDER: str = "dry_run"
     SMS_ACCOUNT_SID: str = ""
     SMS_AUTH_TOKEN: str = ""
     SMS_FROM_NUMBER: str = ""
+    VOICE_PROVIDER: str = "dry_run"
+    VOICE_FROM_NUMBER: str = ""
 
     # Webhook secrets
     SHOPIFY_WEBHOOK_SECRET: str = ""
     WOOCOMMERCE_WEBHOOK_SECRET: str = ""
+    WHATSAPP_WEBHOOK_VERIFY_TOKEN: str = ""
+    META_APP_SECRET: str = ""
+    WHATSAPP_PHONE_LOOKUP_SECRET: str = ""
 
     @property
     def sqlalchemy_database_url(self) -> str:
+        if not self.DATABASE_URL.strip():
+            raise RuntimeError("DATABASE_URL must be configured in the environment before using the database.")
         return normalize_db_url(self.DATABASE_URL)
 
     @property
     def sqlalchemy_test_database_url(self) -> str:
+        if not self.TEST_DATABASE_URL.strip():
+            raise RuntimeError("TEST_DATABASE_URL must be configured for database-backed tests.")
         return normalize_db_url(self.TEST_DATABASE_URL)
+
+    def validate_runtime_configuration(self) -> None:
+        if not self.DATABASE_URL.strip():
+            raise RuntimeError("DATABASE_URL must be configured in .env before starting the application.")
+        if not self.JWT_SECRET_KEY.strip():
+            raise RuntimeError("JWT_SECRET_KEY must be configured in .env before starting the application.")
+        if self.APP_ENV.lower() not in {"development", "dev", "test", "testing"} and len(self.JWT_SECRET_KEY) < 32:
+            raise RuntimeError("JWT_SECRET_KEY must contain at least 32 characters outside development/test mode.")
 
     @property
     def cors_origins_list(self) -> List[str]:
-        return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+        configured = [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+        # Keep the two local Vite origins available even when an environment
+        # override omits one of them. Never use '*' with credentials enabled.
+        required_dev = ["http://localhost:5173", "http://127.0.0.1:5173"]
+        return list(dict.fromkeys(configured + required_dev))
 
     @property
     def models_path(self) -> Path:

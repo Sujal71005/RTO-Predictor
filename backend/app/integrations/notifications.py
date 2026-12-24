@@ -302,6 +302,25 @@ class TwilioSMSProvider(NotificationProvider):
             error_message=err_msg,
         )
 
+class TwilioVoiceCallProvider(NotificationProvider):
+    def __init__(self, account_sid: str, auth_token: str, from_number: str, http_post: Optional[HttpPostFn] = None, timeout_seconds: float = 10.0):
+        self.account_sid, self.auth_token, self.from_number = account_sid, auth_token, from_number
+        self._http_post, self.timeout_seconds = http_post or _default_http_post, timeout_seconds
+
+    def send(self, recipient: str, message: str, buttons: Optional[List[str]] = None) -> NotificationResult:
+        if not self.account_sid or not self.auth_token or not self.from_number:
+            return NotificationResult(False, "twilio_voice", False, "failed", error_message="Missing Twilio Voice credentials.")
+        twiml = f'<Response><Say voice="alice">{message}</Say></Response>'
+        url = f"https://api.twilio.com/2010-04-01/Accounts/{self.account_sid}/Calls.json"
+        body = urllib.parse.urlencode({"To": normalize_indian_e164(recipient), "From": self.from_number, "Twiml": twiml}).encode()
+        token = base64.b64encode(f"{self.account_sid}:{self.auth_token}".encode()).decode("ascii")
+        code, response = self._http_post(url, body, {"Authorization": f"Basic {token}", "Content-Type": "application/x-www-form-urlencoded"}, self.timeout_seconds)
+        if 200 <= code < 300:
+            try: sid = json.loads(response).get("sid")
+            except ValueError: sid = None
+            return NotificationResult(True, "twilio_voice", False, "sent", provider_message_id=sid)
+        return NotificationResult(False, "twilio_voice", False, "failed", error_message=f"Twilio Voice API returned HTTP {code}: {response[:280]}")
+
 
 
 class TwilioWhatsAppProvider(NotificationProvider):
@@ -408,6 +427,11 @@ def _select_provider(channel: str, seller_config: Dict[str, Any], force_dry_run:
             return TwilioSMSProvider(settings.SMS_ACCOUNT_SID, settings.SMS_AUTH_TOKEN, settings.SMS_FROM_NUMBER)
         return SimulatedDryRunProvider("sms")
 
+    if channel in {"call", "call_reminder"}:
+        if seller_config.get("call_enabled", False) and seller_config.get("call_mode", "dry_run") == "live" and settings.VOICE_PROVIDER == "twilio_voice":
+            return TwilioVoiceCallProvider(settings.SMS_ACCOUNT_SID, settings.SMS_AUTH_TOKEN, settings.VOICE_FROM_NUMBER)
+        return SimulatedDryRunProvider("call")
+
     return SimulatedDryRunProvider(channel)
 
 
@@ -499,6 +523,14 @@ def dispatch_intervention_notification(
         error_message=result.error_message,
     )
     db.add(log)
+    if not result.success and channel == "whatsapp" and cfg.get("auto_fallback_to_sms", False):
+        fallback = _select_provider("sms", cfg).send(recipient=recipient, message=message)
+        log.error_message = f"{result.error_message or 'WhatsApp delivery failed'}; fallback attempted via SMS"
+        log.retry_count = 1
+        db.add(NotificationLog(seller_id=seller.id, order_id=order.id, intervention_id=intervention.id,
+            channel="sms", provider=fallback.provider, is_dry_run=fallback.is_dry_run, recipient=recipient,
+            message_body=message, delivery_status=fallback.delivery_status, retry_count=1,
+            error_message=fallback.error_message))
     db.commit()
     db.refresh(log)
     return log
